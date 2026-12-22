@@ -24,7 +24,7 @@ GitHub Fork 会带上官方已有的 `main` 和 `dev`。官方 `main` 目前是 
 
 - Windows 运行目录：`%LOCALAPPDATA%\sub2api\dev`
 - 可选固定摘要部署：[`deploy/pinned/`](deploy/pinned/README.md)
-- 当前源码基线是 `v0.2.30`。是否替换正在运行的程序，要单独决定，不因改仓自动升级。
+- 当前源码基线仍是 `v0.2.30`。本机 Windows 运行程序已换成官方 `v0.2.32`，数据目录未改。
 
 ## 拉取官方更新
 
