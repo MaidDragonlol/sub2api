@@ -1,0 +1,176 @@
+# Sub2API 固定摘要独立部署
+#
+# 依据：官方 Sub2API v0.2.30 的 deploy/docker-compose.yml
+#   https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/deploy/docker-compose.yml
+#   （提交 bbdd6de93857a7c3c1a678488f9a963ba4406896，文件 sha256 3b85247abea1cfd74994243cff3747b6d49d7c1a9904e456eec5a18b03c35003）
+# 与上游的差异：
+#   1. 三个镜像全部按 版本标签@摘要 固定，不使用 latest 或浮动标签。
+#   2. 项目名固定为 sub2api-local；容器名、卷名、网络名都带 sub2api-local 前缀，避免与其他 sub2api 实例重名。
+#   3. 应用端口默认只绑定 127.0.0.1，由同机 HTTPS 反向代理对外；PostgreSQL 与 Redis 不发布端口。
+#   4. REDIS_PASSWORD、JWT_SECRET、TOTP_ENCRYPTION_KEY 改为必填，避免无密码 Redis 或重启后密钥变化。
+#   5. 不引用其他项目的数据库、网络或卷。
+#
+# 在仓库根目录执行，显式指定项目名与环境文件：
+#   docker compose -p sub2api-local --env-file deploy/pinned/.env -f deploy/pinned/compose.yaml config --quiet
+# 详见 deploy/pinned/README.md。
+
+name: sub2api-local
+
+services:
+  sub2api:
+    image: weishaw/sub2api:0.2.30@sha256:30bd0f830d902f7474563c6b20cf610f2bd36a517a6ab33dba58dd248b070ddf
+    container_name: sub2api-local
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      nofile:
+        soft: 100000
+        hard: 100000
+    ports:
+      # 只绑定回环地址。对外访问经 HTTPS 反向代理转发到 127.0.0.1:${SUB2API_HOST_PORT}。
+      - "${SUB2API_BIND_HOST:-127.0.0.1}:${SUB2API_HOST_PORT:-18080}:8080"
+    volumes:
+      # 应用数据目录，首次启动自动生成的 config.yaml 与应用日志也在这里。
+      - sub2api_data:/app/data
+    environment:
+      - AUTO_SETUP=true
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8080
+      - SERVER_MODE=${SERVER_MODE:-release}
+      - RUN_MODE=${RUN_MODE:-standard}
+      - TZ=${TZ:-Asia/Shanghai}
+      - DATABASE_HOST=postgres
+      - DATABASE_PORT=5432
+      - DATABASE_USER=${POSTGRES_USER:-sub2api}
+      - DATABASE_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - DATABASE_DBNAME=${POSTGRES_DB:-sub2api}
+      - DATABASE_SSLMODE=disable
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_USERNAME=${REDIS_USERNAME:-}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - REDIS_DB=${REDIS_DB:-0}
+      - REDIS_ENABLE_TLS=false
+      # 首次启动时自动创建的管理员。真实值只写在受控的 .env 中。
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      # 必须固定，否则容器重启后登录会话全部失效。
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
+      - JWT_EXPIRE_HOUR=${JWT_EXPIRE_HOUR:-24}
+      # 必须固定，否则重启后已有 TOTP 配置失效。
+      - TOTP_ENCRYPTION_KEY=${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY is required}
+      # 日志：JSON 输出到 stdout，由 Docker 日志驱动收集；默认不记录请求正文。
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_FORMAT=json
+      - LOG_OUTPUT_TO_STDOUT=true
+      - LOG_OUTPUT_TO_FILE=${LOG_OUTPUT_TO_FILE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sub2api
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "5", "-O", "/dev/null", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    container_name: sub2api-local-postgres
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 100000
+        hard: 100000
+    # 不发布端口；只在内部网络供 sub2api 访问。
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      # postgres 18 镜像默认 PGDATA 在匿名卷内；必须显式指向命名卷挂载点，否则重建容器会丢数据。
+      - PGDATA=/var/lib/postgresql/data
+      - POSTGRES_USER=${POSTGRES_USER:-sub2api}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - POSTGRES_DB=${POSTGRES_DB:-sub2api}
+      - TZ=${TZ:-Asia/Shanghai}
+    networks:
+      - sub2api
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER:-sub2api} -d $${POSTGRES_DB:-sub2api} && psql -U $${POSTGRES_USER:-sub2api} -d $${POSTGRES_DB:-sub2api} -Atqc 'SELECT 1' >/dev/null",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  redis:
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    container_name: sub2api-local-redis
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 100000
+        hard: 100000
+    # 不发布端口；只在内部网络供 sub2api 访问。
+    volumes:
+      - redis_data:/data
+    command:
+      - redis-server
+      - --save
+      - "60"
+      - "1"
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - REDISCLI_AUTH=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    networks:
+      - sub2api
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  sub2api_data:
+    name: sub2api-local-data
+    driver: local
+  postgres_data:
+    name: sub2api-local-postgres
+    driver: local
+  redis_data:
+    name: sub2api-local-redis
+    driver: local
+
+networks:
+  sub2api:
+    name: sub2api-local-net
+    driver: bridge

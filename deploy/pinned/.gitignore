@@ -1,0 +1,38 @@
+# deploy/pinned 本地私密文件：真实配置、备份、日志和密钥一律不入库。
+# 样例 .env.example 允许提交。
+.env
+.env.*
+!.env.example
+*.env
+config.yaml
+config.local.*
+
+# 备份与导出
+backup/
+backups/
+*.dump
+*.sql
+*.sql.gz
+*.tar
+*.tar.gz
+*.tgz
+*.bak
+*.age
+*.gpg
+
+# 日志
+logs/
+*.log
+
+# 证书、私钥与密钥材料
+certs/
+secrets/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# 反向代理本地配置（可能含主机名与证书路径）
+nginx.local.conf
+Caddyfile.local

@@ -1,0 +1,50 @@
+# Sub2API 独立部署版本清单
+# 核对时间：2026-12-18 15:40 (UTC+8)
+# 摘要为多架构索引（OCI image index）的 digest，由 Docker Hub registry API 的
+# Docker-Content-Digest 响应头取得，并与 Docker Hub tags API 返回值交叉核对。
+
+[baseline]
+candidate_baseline = v0.2.30
+selected_release   = v0.2.30
+release_url        = https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.30
+release_published  = 2026-12-17T17:22:25+08:00
+release_status     = 非预发布、非草稿；截至核对时是 GitHub 发布列表中最新的正式版本
+tag_object         = 6d6e2ec9b296e036c91f32bcac7a61157e543ec3
+source_commit      = bbdd6de93857a7c3c1a678488f9a963ba4406896
+selection_reason   = 2026-12-18 核对时 v0.2.30 仍是最新正式发布；官方镜像 weishaw/sub2api:0.2.30 已发布且 latest 指向同一摘要。本目录直接部署固定摘要的官方镜像。
+fork               = 无
+fork_commit        = 无
+
+[upstream_compose]
+url         = https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/deploy/docker-compose.yml
+file_sha256 = 3b85247abea1cfd74994243cff3747b6d49d7c1a9904e456eec5a18b03c35003
+note        = 上游默认使用 weishaw/sub2api:latest、postgres:18-alpine、redis:8-alpine，本目录已全部改为按摘要固定
+
+[image.sub2api]
+reference    = weishaw/sub2api:0.2.30@sha256:30bd0f830d902f7474563c6b20cf610f2bd36a517a6ab33dba58dd248b070ddf
+registry     = docker.io
+index_digest = sha256:30bd0f830d902f7474563c6b20cf610f2bd36a517a6ab33dba58dd248b070ddf
+linux_amd64  = sha256:f11975c400cb7137aab353739fb0d504b1d58c3af8464c2284cbac387083f3ab
+linux_arm64  = sha256:f7f3c80e59d81349e3a0bb7bbfa70910fd02a7e6813fc8df876d1874c2df78c3
+pushed       = 2026-12-17T17:21:35+08:00 (amd64)
+note         = 同日 latest 指向同一索引摘要；部署不得使用 latest
+
+[image.postgres]
+reference    = postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+registry     = docker.io (library)
+index_digest = sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+linux_amd64  = sha256:e36f9d7e8a6e720033ec2c0e2592d0bcbdd805a9dc76f03345ff107388c4af79
+linux_arm64  = sha256:b9b4c4309aca6f72bd8a820ebfd61a03fe45a1362d54c79e79aa11145ecf1fd1
+note         = 18-alpine 是浮动的小版本标签，会随后续 18.x 重建移动；以摘要固定当前内容。PGDATA 必须设为 /var/lib/postgresql/data
+
+[image.redis]
+reference    = redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+registry     = docker.io (library)
+index_digest = sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+linux_amd64  = sha256:784c64a831a6005c2f37c2a3442beb9713360aa91f4c8c89e85af2a0e8428c1d
+linux_arm64  = sha256:7477cffdefe5e4f27fc5ed5856e1a67c0e8748c31b0913c91d5012184c7acbb6
+note         = 8-alpine 是浮动的小版本标签；以摘要固定当前内容
+
+[verification]
+pulled_on_target_host = no（目标主机未确定，本机未安装 Docker，未拉取镜像）
+next_check            = 在目标主机拉取后执行 docker buildx imagetools inspect <reference> 或 docker image inspect --format '{{index .RepoDigests 0}}'，与本清单比对
